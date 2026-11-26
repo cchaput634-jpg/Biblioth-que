@@ -63,7 +63,6 @@ p{margin:0;font-family:var(--f-hand);font-size:1em;line-height:1.5}
 .rn{font-family:var(--f-rune);font-style:normal;color:var(--ink);font-size:1.05em}
 .sig{font-family:var(--f-hand);font-size:1.7em;color:var(--ink);text-align:right;margin-top:auto;line-height:1}
 .folio{position:absolute;bottom:calc(var(--pw)*.04);left:0;right:0;text-align:center;font-family:var(--f-head);font-size:calc(var(--pw)*.034);color:var(--ink-soft);z-index:2;letter-spacing:.08em}
-.cont{margin-top:auto;text-align:center;letter-spacing:.6em;color:var(--ink-soft);opacity:.55;font-size:1.3em;padding-top:calc(var(--pw)*.04)}
 .note{font-size:.92em;color:var(--ink-soft);border-left:1px solid var(--ink-soft);padding-left:.6em}
 ul,ol{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:.35em;font-family:var(--f-hand);font-size:1em;line-height:1.45}
 ol li::marker{font-family:var(--f-script);font-style:normal;color:var(--ink-red);font-size:1.25em}
@@ -412,7 +411,7 @@ function blockHTML(b,cont){
   }
 }
 const titleHTML=r=>`<div class="rt"><h2>${r.t}</h2>${r.s?`<div class="sub">${r.s}</div>`:''}<div class="fl">${FL}</div></div>`;
-const pageShell=(inner,num,cont)=>`<div class="gutter"></div><div class="pg">${inner}${cont?'<div class="cont">⟨…⟩</div>':''}</div><div class="folio">${num}</div>`;
+const pageShell=(inner,num)=>`<div class="gutter"></div><div class="pg">${inner}</div><div class="folio">${num}</div>`;
 
 /* Mise en page automatique : remplit chaque page jusqu'à ce qu'elle déborde */
 function paginate(){
@@ -435,18 +434,10 @@ function paginate(){
       const heading = b[0]==='st'||b[0]==='var';
       if(heading){
         // ne pas laisser un titre seul en bas de page : il doit tenir avec
-        // le bloc suivant ET son éventuel groupe (dir:→verse, bloc→emote)
-        const next=r.b[i+1], after=r.b[i+2];
-        let probe=blockHTML(b);
-        if(next){
-          probe += blockHTML(next);
-          if(next[0]==='dir' && /:\s*$/.test(next[1]) && after && after[0]==='verse'){
-            probe += blockHTML(after);
-          } else if(after && after[0]==='emote'){
-            probe += blockHTML(after);
-          }
-        }
-        pg.insertAdjacentHTML('beforeend','<div class="probe">'+probe+'</div>');
+        // au moins le bloc suivant (le verse éventuellement groupé peut, lui,
+        // se couper en deux moitiés si besoin, géré plus bas).
+        const next=r.b[i+1]; const pair=blockHTML(b)+(next?blockHTML(next):'');
+        pg.insertAdjacentHTML('beforeend','<div class="probe">'+pair+'</div>');
         const ok=fits(); pg.lastElementChild.remove();
         if(!ok && cur.length) flush();
         tryAdd(blockHTML(b)) || (flush(),tryAdd(blockHTML(b)));
@@ -457,6 +448,26 @@ function paginate(){
       if(b[0]==='dir' && /:\s*$/.test(b[1]) && nv && nv[0]==='verse'){
         const both=blockHTML(b)+blockHTML(nv); nv._glued=true;
         if(tryAdd(both)) return;
+        // Trop grand : on tente de couper le verse pour éviter un gros blanc.
+        // On garde la dir + le début du verse sur la page courante, le reste
+        // bascule sur la suivante.
+        const lines = nv[1].split(/<br\s*\/?>/i);
+        if(lines.length >= 4){
+          // essaye de placer le plus de lignes possible avec la dir
+          let n = lines.length - 1;
+          while(n > 0){
+            const firstHalf = `<p class="verse">${lines.slice(0,n).join('<br>')}<br></p>`;
+            const probe = blockHTML(b) + firstHalf;
+            if(tryAdd(probe)){
+              const rest = `<p class="verse">${lines.slice(n).join('<br>')}</p>`;
+              if(tryAdd(rest)) return;
+              flush();
+              tryAdd(rest)||cur.push(rest);
+              return;
+            }
+            n--;
+          }
+        }
         if(cur.length) flush();
         tryAdd(both)||cur.push(both); return;
       }
@@ -503,12 +514,7 @@ function buildSides(){
     {cls:'paper', html:pageShell(`<div class="rt"><h2>Sommaire</h2><div class="fl">${FL}</div></div><nav class="toc">${toc}</nav>`,ROMAN(1)), label:'Sommaire'}
   ];
   let ri=0;
-  pages.forEach((p,i)=>{
-    while(ri+1<starts.length && starts[ri+1]<=i) ri++;
-    const lastPageOfRitual = (ri+1<starts.length) ? starts[ri+1]-1 : pages.length-1;
-    const continues = i < lastPageOfRitual;
-    sides.push({cls:'paper', html:pageShell(p,ROMAN(i+2),continues), label:RITUELS[ri].t});
-  });
+  pages.forEach((p,i)=>{ while(ri+1<starts.length && starts[ri+1]<=i) ri++; sides.push({cls:'paper', html:pageShell(p,ROMAN(i+2)), label:RITUELS[ri].t}); });
   sides.push({cls:'endpaper', html:'', label:'Garde'});
   if(sides.length%2===0) sides.push({cls:'endpaper', html:'', label:'Garde'});
   sides.push({cls:'cover', html:`<div class="spine-r"></div><div class="cv"><div class="band">〜 ✦ 〜</div>${EMB}<div class="band">〜 ✦ 〜</div></div>`, label:'Quatrième de couverture'});
