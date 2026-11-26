@@ -447,29 +447,48 @@ function paginate(){
       const nv=r.b[i+1];
       if(b[0]==='dir' && /:\s*$/.test(b[1]) && nv && nv[0]==='verse'){
         const both=blockHTML(b)+blockHTML(nv); nv._glued=true;
-        if(tryAdd(both)) return;
-        // Trop grand : on tente de couper le verse pour éviter un gros blanc.
-        // On garde la dir + le début du verse sur la page courante, le reste
+        // Essaie la paire telle quelle : wrapper pour que l'échec nettoie tout.
+        pg.insertAdjacentHTML('beforeend','<div class="chunk">'+both+'</div>');
+        if(fits()){
+          const wrapper = pg.lastElementChild;
+          wrapper.outerHTML = both;
+          cur.push(both);
+          return;
+        }
+        pg.lastElementChild.remove();
+
+        // Trop grand : on coupe le verse ligne par ligne. On garde la dir +
+        // le maximum de lignes qui tiennent sur la page courante, le reste
         // bascule sur la suivante.
         const lines = nv[1].split(/<br\s*\/?>/i);
         if(lines.length >= 4){
-          // essaye de placer le plus de lignes possible avec la dir
-          let n = lines.length - 1;
+          let n = lines.length - 1, placed = false;
           while(n > 0){
             const firstHalf = `<p class="verse">${lines.slice(0,n).join('<br>')}<br></p>`;
-            const probe = blockHTML(b) + firstHalf;
-            if(tryAdd(probe)){
-              const rest = `<p class="verse">${lines.slice(n).join('<br>')}</p>`;
-              if(tryAdd(rest)) return;
-              flush();
-              tryAdd(rest)||cur.push(rest);
-              return;
+            const chunk = blockHTML(b) + firstHalf;
+            pg.insertAdjacentHTML('beforeend','<div class="chunk">'+chunk+'</div>');
+            if(fits()){
+              pg.lastElementChild.outerHTML = chunk;
+              cur.push(chunk);
+              placed = true;
+              break;
             }
+            pg.lastElementChild.remove();
             n--;
+          }
+          if(placed){
+            const rest = `<p class="verse">${lines.slice(n).join('<br>')}</p>`;
+            if(tryAdd(rest)) return;
+            flush();
+            tryAdd(rest)||cur.push(rest);
+            return;
           }
         }
         if(cur.length) flush();
-        tryAdd(both)||cur.push(both); return;
+        pg.insertAdjacentHTML('beforeend','<div class="chunk">'+both+'</div>');
+        if(fits()){ pg.lastElementChild.outerHTML = both; cur.push(both); }
+        else { pg.lastElementChild.remove(); cur.push(both); }
+        return;
       }
       const nx=r.b[i+1];
       if(nx && nx[0]==='emote'){
