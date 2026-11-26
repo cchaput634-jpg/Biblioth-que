@@ -433,9 +433,19 @@ function paginate(){
     r.b.forEach((b,i)=>{
       const heading = b[0]==='st'||b[0]==='var';
       if(heading){
-        // ne pas laisser un titre seul en bas de page : il doit tenir avec le bloc suivant
-        const next=r.b[i+1]; const pair=blockHTML(b)+(next?blockHTML(next):'');
-        pg.insertAdjacentHTML('beforeend','<div class="probe">'+pair+'</div>');
+        // ne pas laisser un titre seul en bas de page : il doit tenir avec
+        // le bloc suivant ET son éventuel groupe (dir:→verse, bloc→emote)
+        const next=r.b[i+1], after=r.b[i+2];
+        let probe=blockHTML(b);
+        if(next){
+          probe += blockHTML(next);
+          if(next[0]==='dir' && /:\s*$/.test(next[1]) && after && after[0]==='verse'){
+            probe += blockHTML(after);
+          } else if(after && after[0]==='emote'){
+            probe += blockHTML(after);
+          }
+        }
+        pg.insertAdjacentHTML('beforeend','<div class="probe">'+probe+'</div>');
         const ok=fits(); pg.lastElementChild.remove();
         if(!ok && cur.length) flush();
         tryAdd(blockHTML(b)) || (flush(),tryAdd(blockHTML(b)));
